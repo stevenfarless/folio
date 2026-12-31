@@ -33,6 +33,8 @@ Files (`folio`) is Omarchy's file manager. It's one quiet window that follows yo
 | Tab, Shift+Tab | Sidebar, panes and details |
 | ? | Every other shortcut |
 
+Vim's movement keys are there for those who want them: open the gear button at the foot of the sidebar and pick **HJKL (Vim style)** (or put `vimKeys=true` under `[General]` in `~/.config/folio/folio.conf`). h, j, k and l then do what the arrows do in the views and the sidebar, with Shift to extend the selection where the arrows do; `gg` goes to the first item and `G` to the last. `f` or `Ctrl+F` starts the name filter, and other letters still narrow the folder; `/` still searches. In a text field the letters stay letters, and the preview window follows the setting too.
+
 ## Open and save dialogs
 
 Files can also be the Open and Save dialog in other apps. `folio chooser` is a file chooser for xdg-desktop-portal, which apps like Firefox, Chromium and every Flatpak ask for their dialogs. To use it, put this in `~/.config/xdg-desktop-portal/hyprland-portals.conf`:

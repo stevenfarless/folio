@@ -70,6 +70,8 @@ ApplicationWindow {
     // Columns on a first launch; after that, whichever view was used last.
     property string viewMode: "columns"
     property real zoom: 1
+    // Vim keys h j k l, with f or Ctrl+F to filter (~/.config/folio/folio.conf).
+    property bool vimKeys: false
 
     // The pane keys, the sidebar and the details go to.
     property var activePane: leftPane
@@ -93,6 +95,7 @@ ApplicationWindow {
     Settings {
         property alias viewMode: win.viewMode
         property alias zoom: win.zoom
+        property alias vimKeys: win.vimKeys
     }
 
     // Ctrl+Alt+N: a second pane on the right, starting where the active
@@ -223,7 +226,7 @@ ApplicationWindow {
             active: win.helpVisible
             visible: active
             source: "HelpOverlay.qml"
-            onLoaded: item.forceActiveFocus()
+            onLoaded: { item.vimKeys = win.vimKeys; item.forceActiveFocus() }
         }
         Connections {
             target: help.item

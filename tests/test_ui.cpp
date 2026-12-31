@@ -5680,7 +5680,42 @@ private slots:
         QTRY_VERIFY(!f.backend->folder()->showHidden());
         QTRY_COMPARE(f.backend->folder()->count(), 3);
 
-        // 4. Help button (?) toggles helpVisible and restores pane focus on dismiss.
+        // 4. The settings button opens navigation mode: arrow keys or HJKL
+        //    (vim style). The pane follows the choice.
+        QQuickItem *settingsBtn = findChildProp(buttons, "glyph", QStringLiteral("settings"));
+        QVERIFY(settingsBtn);
+        QVERIFY(settingsBtn->isVisible());
+        QObject *navMenu = buttons->findChild<QObject *>(QStringLiteral("navigationMenu"));
+        QVERIFY(navMenu);
+        QVERIFY(!f.window->property("vimKeys").toBool());
+        QVERIFY(!f.pane->property("vimKeys").toBool());
+        clickItem(f.window, settingsBtn);
+        QTRY_VERIFY(navMenu->property("visible").toBool());
+        QCOMPARE(navMenu->property("count").toInt(), 2);
+        QQuickItem *arrowsItem = menuItemAt(navMenu, 0);
+        QQuickItem *vimItem = menuItemAt(navMenu, 1);
+        QVERIFY(arrowsItem && vimItem);
+        QCOMPARE(arrowsItem->property("text").toString(), QStringLiteral("Arrow keys"));
+        QCOMPARE(vimItem->property("text").toString(), QStringLiteral("HJKL (Vim style)"));
+        QVERIFY(arrowsItem->property("checked").toBool());
+        QVERIFY(!vimItem->property("checked").toBool());
+        clickMenuItem(f.window, navMenu, 1);
+        QTRY_VERIFY(!navMenu->property("visible").toBool());
+        QTRY_VERIFY(f.window->property("vimKeys").toBool());
+        QTRY_VERIFY(f.pane->property("vimKeys").toBool());
+        clickItem(f.window, settingsBtn);
+        QTRY_VERIFY(navMenu->property("visible").toBool());
+        QVERIFY(!menuItemAt(navMenu, 0)->property("checked").toBool());
+        QVERIFY(menuItemAt(navMenu, 1)->property("checked").toBool());
+        // With vim keys on, j and k move through a menu and l opens the entry.
+        QTest::keyClick(f.window, 'j');
+        QTRY_COMPARE(navMenu->property("currentIndex").toInt(), 0);
+        QTest::keyClick(f.window, 'l');
+        QTRY_VERIFY(!navMenu->property("visible").toBool());
+        QTRY_VERIFY(!f.window->property("vimKeys").toBool());
+        QTRY_VERIFY(!f.pane->property("vimKeys").toBool());
+
+        // 5. Help button (?) toggles helpVisible and restores pane focus on dismiss.
         QVERIFY(!f.window->property("helpVisible").toBool());
         clickItem(f.window, helpBtn);
         QTRY_VERIFY(f.window->property("helpVisible").toBool());
@@ -6772,6 +6807,285 @@ private slots:
         QTRY_COMPARE(backend.path(), subPath);
         QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
         QTRY_COMPARE(backend.path(), home.path());
+    }
+
+    void folderPaneVimKeys_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("columns") << QStringLiteral("columns");
+        QTest::newRow("list") << QStringLiteral("list");
+        QTest::newRow("grid") << QStringLiteral("grid");
+    }
+
+    void folderPaneVimKeys()
+    {
+        QFETCH(QString, mode);
+        QTemporaryDir home, plugins;
+        QVERIFY(QDir(home.path()).mkpath("files/alpha"));
+        write(home.filePath("files/alpha/inside.txt"), "x");
+        for (int i = 0; i < 6; ++i)
+            write(home.filePath(QString("files/file-%1.txt").arg(i, 2, 10, QLatin1Char('0'))), "x");
+
+        Backend backend(home.path());
+        Theme theme(home.filePath("theme"));
+        Places places(home.path());
+        FileOps fileOps;
+        Plugins bundled("en", {plugins.path()}, home.filePath("folio.conf"));
+        Translator translator(home.filePath("language"), home.path());
+        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
+
+        QQmlEngine engine;
+        engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("chooser", static_cast<QObject *>(nullptr));
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("fileOps", &fileOps);
+        engine.rootContext()->setContextProperty("plugins", &bundled);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("places", &places);
+
+        QQmlComponent component(&engine);
+        component.setData(QString(R"(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                width: 900; height: 620; visible: true
+                property string viewMode: "%1"
+                property real zoom: 1
+                property bool vimKeys: true
+                property bool split: false
+                property bool helpVisible: false
+                property var activePane: null
+                function raise() {}
+                function requestActivate() {}
+                FolderPane { id: pane; anchors.fill: parent; focus: true }
+                Component.onCompleted: activePane = pane
+                readonly property var paneItem: pane
+            }
+        )").arg(mode).toUtf8(), QUrl::fromLocalFile(sourceFolder() + "/PaneVimKeysTest.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *pane = root->property("paneItem").value<QObject *>();
+        QVERIFY(pane);
+
+        const QString filesPath = home.filePath("files");
+        backend.navigate(filesPath);
+        QTRY_COMPARE(backend.folder()->rowCount(), 7);
+        QVERIFY(QMetaObject::invokeMethod(pane, "focusView"));
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 0);
+
+        // l and h do what the arrow keys do in each view.
+        if (mode == QStringLiteral("columns")) {
+            QTest::keyClick(window, 'l');
+            QTRY_COMPARE(backend.path(), home.filePath("files/alpha"));
+            QTest::keyClick(window, 'h');
+            QTRY_COMPARE(backend.path(), filesPath);
+        } else if (mode == QStringLiteral("list")) {
+            QTest::keyClick(window, 'l');
+            QTRY_VERIFY(backend.folder()->isExpanded(0));
+            QTest::keyClick(window, 'h');
+            QTRY_VERIFY(!backend.folder()->isExpanded(0));
+        } else {
+            QTest::keyClick(window, 'l');
+            QTRY_COMPARE(pane->property("currentIndex").toInt(), 1);
+            QTest::keyClick(window, 'h');
+            QTRY_COMPARE(pane->property("currentIndex").toInt(), 0);
+        }
+
+        // j and k move without narrowing the folder.
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 0);
+        if (mode == QStringLiteral("grid")) {
+            QTest::keyClick(window, 'j');
+            QTRY_VERIFY(pane->property("currentIndex").toInt() > 0);
+            QTest::keyClick(window, 'k');
+            QTRY_COMPARE(pane->property("currentIndex").toInt(), 0);
+            QTest::keyClick(window, 'l');
+            QTRY_COMPARE(pane->property("currentIndex").toInt(), 1);
+        } else {
+            QTest::keyClick(window, 'j');
+            QTRY_COMPARE(pane->property("currentIndex").toInt(), 1);
+            QTest::keyClick(window, 'j');
+            QTRY_COMPARE(pane->property("currentIndex").toInt(), 2);
+            QTest::keyClick(window, 'k');
+            QTRY_COMPARE(pane->property("currentIndex").toInt(), 1);
+        }
+        QCOMPARE(backend.folder()->narrow(), QString());
+
+        // Other letters still narrow the folder, as typing did before.
+        QTest::keyClick(window, 'x');
+        QTRY_COMPARE(backend.folder()->narrow(), QStringLiteral("x"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(backend.folder()->narrow(), QString());
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 1);
+
+        // f starts the filter: typing narrows this folder only.
+        QTest::keyClick(window, 'f');
+        for (const char *p = "file-01"; *p; ++p)
+            QTest::keyClick(window, *p);
+        QTRY_COMPARE(backend.folder()->narrow(), QString("file-01"));
+        QTRY_COMPARE(backend.folder()->rowCount(), 1);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(backend.folder()->narrow(), QString());
+
+        // Ctrl+F starts the filter too.
+        QTest::keyClick(window, Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(window->activeFocusItem() && window->activeFocusItem()->inherits("QQuickTextField"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!window->activeFocusItem() || !window->activeFocusItem()->inherits("QQuickTextField"));
+    }
+
+    void folderPaneVimKeysShiftAndGo_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("columns") << QStringLiteral("columns");
+        QTest::newRow("list") << QStringLiteral("list");
+        QTest::newRow("grid") << QStringLiteral("grid");
+    }
+
+    void folderPaneVimKeysShiftAndGo()
+    {
+        QFETCH(QString, mode);
+        QTemporaryDir home, plugins;
+        QVERIFY(QDir(home.path()).mkpath("files"));
+        for (int i = 0; i < 7; ++i)
+            write(home.filePath(QString("files/file-%1.txt").arg(i, 2, 10, QLatin1Char('0'))), "x");
+
+        Backend backend(home.path());
+        Theme theme(home.filePath("theme"));
+        Places places(home.path());
+        FileOps fileOps;
+        Plugins bundled("en", {plugins.path()}, home.filePath("folio.conf"));
+        Translator translator(home.filePath("language"), home.path());
+        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
+
+        QQmlEngine engine;
+        engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("chooser", static_cast<QObject *>(nullptr));
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("fileOps", &fileOps);
+        engine.rootContext()->setContextProperty("plugins", &bundled);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("places", &places);
+
+        QQmlComponent component(&engine);
+        component.setData(QString(R"(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                width: 900; height: 620; visible: true
+                property string viewMode: "%1"
+                property real zoom: 1
+                property bool vimKeys: true
+                property bool split: false
+                property bool helpVisible: false
+                property var activePane: null
+                function raise() {}
+                function requestActivate() {}
+                FolderPane { id: pane; anchors.fill: parent; focus: true }
+                Component.onCompleted: activePane = pane
+                readonly property var paneItem: pane
+            }
+        )").arg(mode).toUtf8(), QUrl::fromLocalFile(sourceFolder() + "/PaneVimKeysShiftTest.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *pane = root->property("paneItem").value<QObject *>();
+        QVERIFY(pane);
+
+        backend.navigate(home.filePath("files"));
+        QTRY_COMPARE(backend.folder()->rowCount(), 7);
+        QVERIFY(QMetaObject::invokeMethod(pane, "focusView"));
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 0);
+
+        // Shift with a vim key extends the selection, as Shift+arrow does.
+        if (mode == QStringLiteral("grid"))
+            QTest::keyClick(window, Qt::Key_L, Qt::ShiftModifier);
+        else
+            QTest::keyClick(window, Qt::Key_J, Qt::ShiftModifier);
+        QTRY_VERIFY(backend.folder()->selectedCount() >= 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(backend.folder()->selectedCount(), 1);
+
+        // G goes to the last item, gg back to the first.
+        QTest::keyClick(window, Qt::Key_G, Qt::ShiftModifier);
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 6);
+        QTest::keyClick(window, 'g');
+        QTest::keyClick(window, 'g');
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 0);
+    }
+
+    void sidebarVimKeys()
+    {
+        QTemporaryDir home, plugins;
+        QVERIFY(QDir(home.path()).mkpath("files"));
+        QVERIFY(QDir(home.path()).mkpath("music"));
+
+        Backend backend(home.path());
+        backend.navigate(home.path());
+        QTRY_COMPARE(backend.path(), home.path());
+        Theme theme(home.filePath("theme"));
+        Places places(home.path());
+        FileOps fileOps;
+        Plugins bundled("en", {plugins.path()}, home.filePath("folio.conf"));
+        Translator translator(home.filePath("language"), home.path());
+        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
+
+        QQmlEngine engine;
+        engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("chooser", static_cast<QObject *>(nullptr));
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("fileOps", &fileOps);
+        engine.rootContext()->setContextProperty("plugins", &bundled);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("places", &places);
+
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            Window {
+                width: 400; height: 500; visible: true
+                Sidebar { id: sidebar; objectName: "sidebar"; anchors.fill: parent; vimKeys: true }
+                readonly property var sidebarItem: sidebar
+            }
+        )", QUrl::fromLocalFile(sourceFolder() + "/SidebarVimKeysTest.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *sidebar = root->property("sidebarItem").value<QObject *>();
+        QVERIFY(sidebar);
+
+        QTRY_VERIFY(places.places().size() >= 2);
+        QVERIFY(QMetaObject::invokeMethod(sidebar, "focusSidebar"));
+        QTRY_COMPARE(sidebar->property("cursor").toInt(), 0);
+
+        // j and k move the sidebar cursor, without narrowing anything.
+        QTest::keyClick(window, 'j');
+        QTRY_COMPARE(sidebar->property("cursor").toInt(), 1);
+        QTest::keyClick(window, 'j');
+        QTRY_COMPARE(sidebar->property("cursor").toInt(), 2);
+        QTest::keyClick(window, 'k');
+        QTRY_COMPARE(sidebar->property("cursor").toInt(), 1);
+        QCOMPARE(backend.folder()->narrow(), QString());
+
+        // l opens the row under the cursor; h does nothing on the left in LTR.
+        const QString target = places.places().at(1).toMap().value("path").toString();
+        QTest::keyClick(window, 'h');
+        QCOMPARE(sidebar->property("cursor").toInt(), 1);
+        QCOMPARE(backend.path(), home.path());
+        QTest::keyClick(window, 'l');
+        QTRY_COMPARE(backend.path(), target);
     }
 
     void ctrlSpaceAddsTheCursorsItem_data()

@@ -60,6 +60,20 @@ Rectangle {
         searchField.forceActiveFocus()
         searchField.selectAll()
     }
+    // f or Ctrl+F with vim keys on: narrow this folder to what's typed.
+    function startFilter() {
+        searchDelay.stop()
+        // A search's results are edited in the search field, not narrowed.
+        if (backend.folder.query.length > 0) {
+            searchField.forceActiveFocus()
+            searchField.cursorPosition = searchField.text.length
+            return
+        }
+        narrowing = true
+        searchField.text = backend.folder.narrow
+        searchField.forceActiveFocus()
+        searchField.cursorPosition = searchField.text.length
+    }
     // Letters and digits typed over the folder narrow it to the items whose
     // names contain them, from the first key, and the typing goes on in the
     // field. With a search up, they go on its query instead.

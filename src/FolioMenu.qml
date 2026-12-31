@@ -12,6 +12,11 @@ Menu {
     bottomPadding: 4
     // Submenu entries (Open With, Share) are made from this.
     delegate: FolioMenuItem { }
+    // With vim keys on, j and k move through the menu and l opens the entry.
+    readonly property bool vimKeys: {
+        const host = ApplicationWindow.window
+        return !!(host && host.vimKeys)
+    }
 
     // Pause item hover while stepping with the keyboard so scrolling a long
     // menu doesn't move another row under a stationary pointer and steal Return.
@@ -74,6 +79,22 @@ Menu {
         }
         Keys.onUpPressed: (event) => menu.step(event, -1)
         Keys.onDownPressed: (event) => menu.step(event, 1)
+        Keys.onPressed: (event) => {
+            if (!menu.vimKeys || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier | Qt.ShiftModifier)))
+                return
+            if (event.text === "j") {
+                menu.step(event, 1)
+            } else if (event.text === "k") {
+                menu.step(event, -1)
+            } else if (event.text === "l" && menu.currentIndex >= 0) {
+                const entry = menu.itemAt(menu.currentIndex)
+                if (!entry)
+                    return
+                event.accepted = true
+                entry.triggered()
+                menu.close()
+            }
+        }
     }
     // As wide as its widest entry shown, so a long label (in any language)
     // never runs into its keys.

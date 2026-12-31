@@ -54,6 +54,13 @@ FocusScope {
     // Ctrl+scroll), shared and remembered the same way as the view.
     property real zoom: host ? host.zoom : 1
     onZoomChanged: if (host && !closable) host.zoom = zoom
+    // Vim keys: h j k l move, f or Ctrl+F filters this folder, Esc leaves.
+    // Off unless turned on in folio.conf (vimKeys=true).
+    property bool vimKeys: !!(host && host.vimKeys)
+    onVimKeysChanged: if (host && !closable) host.vimKeys = vimKeys
+    // A first g waiting for the second one of gg.
+    property bool pendingG: false
+    Timer { id: vimGTimer; interval: 1000; onTriggered: pane.pendingG = false }
     readonly property var zoomSteps: [0.75, 1, 1.25, 1.5, 2]
     function zoomBy(step) {
         const at = zoomSteps.indexOf(zoom)
@@ -249,6 +256,8 @@ FocusScope {
         }
     }
     Shortcut { sequence: "/"; enabled: pane.paneKeys && backend.path !== "recent:"; onActivated: pathBar.search() }
+    // Ctrl+F with vim keys on: filter this folder by name, as typing did before.
+    Shortcut { sequence: "Ctrl+F"; enabled: pane.viewKeys && pane.vimKeys && !chooser && backend.path !== "recent:"; onActivated: pathBar.startFilter() }
     // The right-click menu from the keyboard, beside the selected item.
     function showKeyFileMenu(openedWithShift) {
         const anchor = view.item && view.item.menuAnchor ? view.item.menuAnchor() : null
@@ -289,6 +298,51 @@ FocusScope {
     Keys.onPressed: (event) => {
         if (!pane.keys || (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)))
             return
+        // With vim keys on, h j k l move (Shift extends the selection where
+        // the arrows do), gg and G go to the first and last item, and f starts
+        // the filter. In the filter or search field, typing works as before.
+        if (pane.vimKeys && backend.folder.startsNarrowing(event.text)) {
+            if (pathBar.searchFocused) {
+                pathBar.narrowBy(event.text)
+                event.accepted = true
+                return
+            }
+            const shift = (event.modifiers & Qt.ShiftModifier) !== 0
+            if (event.key === Qt.Key_H || event.key === Qt.Key_J || event.key === Qt.Key_K || event.key === Qt.Key_L) {
+                pane.pendingG = false
+                vimGTimer.stop()
+                const letter = event.text.toLowerCase()
+                if (view.item && view.item.vimKey)
+                    view.item.vimKey(letter, shift)
+                event.accepted = true
+                return
+            }
+            if (event.key === Qt.Key_G) {
+                const pending = pane.pendingG
+                pane.pendingG = false
+                vimGTimer.stop()
+                if (shift) {
+                    if (view.item && view.item.vimKey)
+                        view.item.vimKey("G", false)
+                } else if (pending) {
+                    if (view.item && view.item.vimKey)
+                        view.item.vimKey("g", false)
+                } else {
+                    pane.pendingG = true
+                    vimGTimer.restart()
+                }
+                event.accepted = true
+                return
+            }
+            pane.pendingG = false
+            vimGTimer.stop()
+            if (!shift && event.text === "f")
+                pathBar.startFilter()
+            else
+                pathBar.narrowBy(event.text)
+            event.accepted = true
+            return
+        }
         if (backend.folder.startsNarrowing(event.text)) {
             pathBar.narrowBy(event.text)
             event.accepted = true
@@ -887,6 +941,30 @@ FocusScope {
                     running: false
                     to: 0
                     duration: 250
+                }
+            }
+
+            // Which mode vim keys are in, shown only while they are on.
+            Rectangle {
+                objectName: "vimModeIndicator"
+                visible: pane.vimKeys
+                z: 1
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 14
+                anchors.bottomMargin: 12
+                width: vimModeText.implicitWidth + 16
+                height: vimModeText.implicitHeight + 8
+                radius: theme.radius > 0 ? Math.min(height / 2, theme.radius) : 0
+                color: theme.tooltipBackground
+                border.width: 1
+                border.color: Qt.alpha(theme.foreground, 0.16)
+                FolioText {
+                    id: vimModeText
+                    anchors.centerIn: parent
+                    size: 11
+                    color: theme.tooltipForeground
+                    text: pathBar.searchFocused ? (pathBar.narrowing ? qsTr("FILTER") : qsTr("SEARCH")) : qsTr("NORMAL")
                 }
             }
 

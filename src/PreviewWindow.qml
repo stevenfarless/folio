@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtCore
 import "Format.js" as Format
 
 // The large look at one file (Space in Folio, or `folio preview FILE`):
@@ -33,6 +34,12 @@ ApplicationWindow {
     LayoutMirroring.childrenInherit: true
 
     property bool helpVisible: false
+    // Vim keys h j k l, the same as the arrows here (~/.config/folio/folio.conf).
+    property bool vimKeys: false
+    Settings {
+        property bool vimKeys: false
+        Component.onCompleted: win.vimKeys = vimKeys
+    }
 
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property var item: previewer.item
@@ -78,6 +85,11 @@ ApplicationWindow {
     }
     Shortcut { sequences: ["Up"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.upDown(-1) }
     Shortcut { sequences: ["Down"]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.upDown(1) }
+    // h j k l with vim keys on: the same as the arrows.
+    Shortcut { sequence: "h"; enabled: win.vimKeys && !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.rtl ? previewer.next() : previewer.previous() }
+    Shortcut { sequence: "l"; enabled: win.vimKeys && !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.rtl ? previewer.previous() : previewer.next() }
+    Shortcut { sequence: "k"; enabled: win.vimKeys && !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.upDown(-1) }
+    Shortcut { sequence: "j"; enabled: win.vimKeys && !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.upDown(1) }
     Shortcut { sequences: [StandardKey.MoveToPreviousPage]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("page", -1) }
     Shortcut { sequences: [StandardKey.MoveToNextPage]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("page", 1) }
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; enabled: !win.helpVisible; context: Qt.ApplicationShortcut; onActivated: win.call("zoomBy", 1.25) }

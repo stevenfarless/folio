@@ -92,6 +92,30 @@ FocusScope {
     function focusView() { here.forceActiveFocus() }
     // The preview's ↑ and ↓: the row above or below in the current column.
     function stepRow(direction) { direction < 0 ? here.decrementCurrentIndex() : here.incrementCurrentIndex() }
+    // h j k l with vim keys on: the same as the arrow keys; gg and G go to
+    // the first and last row, and Shift extends the selection on j and k.
+    function vimKey(key, shift) {
+        const modifiers = shift ? Qt.ShiftModifier : Qt.NoModifier
+        if (key === "g" || key === "G") {
+            selecting.handleKey({ key: key === "g" ? Qt.Key_Home : Qt.Key_End, modifiers: modifiers, accepted: false })
+            return true
+        }
+        if (key === "j" || key === "k") {
+            selecting.handleKey({ key: key === "j" ? Qt.Key_Down : Qt.Key_Up, modifiers: modifiers, accepted: false })
+            return true
+        }
+        if (shift)
+            return false
+        if (key === "l") {
+            LayoutMirroring.enabled ? backend.goUp() : view.enter()
+            return true
+        }
+        if (key === "h") {
+            LayoutMirroring.enabled ? view.enter() : backend.goUp()
+            return true
+        }
+        return false
+    }
     function menuAnchor() { return here.currentItem }
 
     // Every column has a menu: on an item there, or on the column's folder.

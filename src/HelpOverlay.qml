@@ -10,6 +10,8 @@ Rectangle {
     id: overlay
 
     signal dismissed()
+    // Set by Main when vim keys are on: adds their own group.
+    property bool vimKeys: false
 
     color: Qt.rgba(0, 0, 0, 0.55)
 
@@ -36,7 +38,8 @@ Rectangle {
     // names (Shift, Alt, Ctrl) stay as they are in every language.
     // The preview window gives its own, in the same form.
     readonly property bool mirrored: LayoutMirroring.enabled
-    property var groups: [
+    property var groups: {
+        const base = [
         { title: qsTr("Moving around"), shortcuts: [
             [qsTr("Move the selection"), [["←", "↑", "→", "↓"]]],
             [qsTr("Into a folder / back out"), mirrored ? [["←"], ["→"]] : [["→"], ["←"]]],
@@ -47,7 +50,8 @@ Rectangle {
             [qsTr("Back / forward"), [["Alt", "←"], ["Alt", "→"]]],
             [qsTr("Go home"), [["Alt", "Home"]]],
             [qsTr("Type a path or a server's address"), [["Ctrl", "L"], ["Alt", "D"]]],
-            [qsTr("Show only what matches, as you type"), [["~" + qsTr("type a name")]]],
+            [vimKeys ? qsTr("Show only what matches here") : qsTr("Show only what matches, as you type"),
+                vimKeys ? [["f"], ["Ctrl", "F"]] : [["~" + qsTr("type a name")]]],
             [qsTr("Search this folder and below"), [["/"]]],
             [qsTr("Search by extension, alone or after a name"), [["/", "~ext:jpg,png"]]],
             [qsTr("Sidebar, panes and details"), [["Tab"], ["Shift", "Tab"]]]
@@ -89,7 +93,17 @@ Rectangle {
             [qsTr("Unpin from the sidebar"), [["Delete"]]],
             [qsTr("Show these shortcuts"), [["?"]]]
         ]}
-    ]
+        ]
+        if (vimKeys) {
+            base.push({ title: qsTr("Vim keys"), shortcuts: [
+                [qsTr("Move the selection"), [["h", "j", "k", "l"]]],
+                [qsTr("Open, or step into a folder"), [["l"]]],
+                [qsTr("Back out, or go up a folder"), [["h"]]],
+                [qsTr("Leave the filter or search"), [["Esc"]]]
+            ]})
+        }
+        return base
+    }
 
     // As many columns as fit cleanly at the current text scale, capped at the
     // number of groups, and balanced so the tallest column is about as short as

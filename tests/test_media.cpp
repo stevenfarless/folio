@@ -734,6 +734,36 @@ private slots:
         QVERIFY2(host.warnings.isEmpty(), qPrintable(host.warnings.join("\n")));
     }
 
+    void previewWindowVimKeys()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("a.txt"), "a\n");
+        write(dir.filePath("b.txt"), "b\n");
+        Theme theme(dir.filePath("theme"));
+        Translator translator(dir.filePath("language"), dir.path());
+        Thumbnails thumbnails(dir.filePath("cache"), {dir.filePath("none")});
+        Previewer previewer;
+        previewer.start(dir.filePath("a.txt"), false, "name");
+        QTRY_COMPARE(previewer.count(), 2);
+        QTRY_COMPARE(previewer.index(), 0);
+        QmlTestHost host(&thumbnails, false);
+        host.setContextProperty("translator", &translator);
+        host.setContextProperty("theme", &theme);
+        host.setContextProperty("previewer", &previewer);
+        QVERIFY2(host.loadUrl(QUrl("qrc:/FolioUI/PreviewWindow.qml"), true),
+                 qPrintable(host.lastError + "\n" + host.warnings.join("\n")));
+        host.root->setProperty("vimKeys", true);
+        QTest::keyClick(host.window, 'l');
+        QTRY_COMPARE(previewer.index(), 1);
+        QTest::keyClick(host.window, 'h');
+        QTRY_COMPARE(previewer.index(), 0);
+        // With vim keys off, h and l leave the preview where it is.
+        host.root->setProperty("vimKeys", false);
+        QTest::keyClick(host.window, 'l');
+        QTest::qWait(20);
+        QCOMPARE(previewer.index(), 0);
+    }
+
     void previewClosesWhenItsFileIsOpened()
     {
         // Enter and the Open button hand the file to its app, and the preview closes: it stays only when nothing opened.

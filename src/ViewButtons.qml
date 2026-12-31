@@ -65,6 +65,37 @@ Row {
         }
         background: null
     }
+    // Navigation keys: arrow keys as before, or h j k l in the vim style.
+    // The choice is remembered in folio.conf.
+    IconButton {
+        id: navigationButton
+        objectName: "navigationButton"
+        quiet: true
+        glyphSize: 13
+        implicitWidth: buttons.buttonSize
+        implicitHeight: buttons.buttonSize
+        // A file chooser keeps the original keyboard.
+        visible: !chooser
+        glyph: "settings"
+        text: qsTr("Navigation keys")
+        active: navigationMenu.visible
+        onClicked: navigationMenu.visible ? navigationMenu.close() : buttons.openMenu(navigationMenu, navigationButton)
+        FolioMenu {
+            id: navigationMenu
+            objectName: "navigationMenu"
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+            FolioMenuItem {
+                text: qsTr("Arrow keys")
+                checked: !(buttons.host && buttons.host.vimKeys)
+                onTriggered: if (buttons.host) buttons.host.vimKeys = false
+            }
+            FolioMenuItem {
+                text: qsTr("HJKL (Vim style)")
+                checked: !!(buttons.host && buttons.host.vimKeys)
+                onTriggered: if (buttons.host) buttons.host.vimKeys = true
+            }
+        }
+    }
     // In a file chooser, the app's filters when it gives a choice of them:
     // a menu over the button, which names the one in use on hover.
     IconButton {

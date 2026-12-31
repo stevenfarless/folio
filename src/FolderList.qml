@@ -65,6 +65,30 @@ FileListView {
         if (!selecting.plain(event)) { event.accepted = false; return }
         LayoutMirroring.enabled ? deeper() : shallower()
     }
+    // h j k l with vim keys on: the same as the arrow keys; gg and G go to
+    // the first and last row, and Shift extends the selection on j and k.
+    function vimKey(key, shift) {
+        const modifiers = shift ? Qt.ShiftModifier : Qt.NoModifier
+        if (key === "g" || key === "G") {
+            selecting.handleKey({ key: key === "g" ? Qt.Key_Home : Qt.Key_End, modifiers: modifiers, accepted: false })
+            return true
+        }
+        if (key === "j" || key === "k") {
+            selecting.handleKey({ key: key === "j" ? Qt.Key_Down : Qt.Key_Up, modifiers: modifiers, accepted: false })
+            return true
+        }
+        if (shift)
+            return false
+        if (key === "l") {
+            LayoutMirroring.enabled ? shallower() : deeper()
+            return true
+        }
+        if (key === "h") {
+            LayoutMirroring.enabled ? deeper() : shallower()
+            return true
+        }
+        return false
+    }
     // A folder that couldn't be opened in place says why.
     Connections {
         target: backend.folder

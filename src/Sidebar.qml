@@ -18,6 +18,8 @@ Rectangle {
     // rows, ⏎ (or →, toward the files) opens one and hands the keyboard
     // back to the files, and Delete does what a row's ✕ does.
     property int cursor: 0
+    // Vim keys: h j k l do what the arrow keys do. Off unless turned on in folio.conf.
+    property bool vimKeys: !!(pane && pane.vimKeys)
     // The pane the sidebar acts on, the one used last, its backend and its file work.
     property var pane
     property var target: pane ? pane.paneBackend : backend
@@ -132,6 +134,7 @@ Rectangle {
 
     Keys.onUpPressed: cursor = Math.max(0, cursor - 1)
     Keys.onDownPressed: cursor = Math.min(rows.length - 1, cursor + 1)
+    function moveCursor(step) { cursor = Math.max(0, Math.min(rows.length - 1, cursor + step)) }
     Keys.onReturnPressed: (event) => { if (!openDriveMenu(event)) activate(cursor) }
     Keys.onEnterPressed: (event) => { if (!openDriveMenu(event)) activate(cursor) }
     // The way to the files: left, when mirrored.
@@ -167,7 +170,23 @@ Rectangle {
         (keyedDrive !== null || keyedPlace !== null ||
          (keyedView !== null && keyedView.modelData.icon === "recent"))
     // Return has its own handler, which Keys calls before this one.
-    Keys.onPressed: (event) => event.accepted = openDriveMenu(event)
+    Keys.onPressed: (event) => {
+        if (vimKeys && activeFocus && (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier | Qt.ShiftModifier)) === 0) {
+            if (event.text === "j") { moveCursor(1); event.accepted = true; return }
+            if (event.text === "k") { moveCursor(-1); event.accepted = true; return }
+            if (event.text === "l") {
+                if (!LayoutMirroring.enabled) activate(cursor)
+                event.accepted = true
+                return
+            }
+            if (event.text === "h") {
+                if (LayoutMirroring.enabled) activate(cursor)
+                event.accepted = true
+                return
+            }
+        }
+        event.accepted = openDriveMenu(event)
+    }
     function showPlaceMenu(row, isPinned, near, at, openedWithShift) {
         placeMenuLoader.active = true
         placeMenuLoader.item.show(row, isPinned, near, at, openedWithShift === true)

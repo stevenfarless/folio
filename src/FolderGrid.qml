@@ -20,6 +20,21 @@ GridView {
     // A page is the rows in sight, less one, a whole row at a time.
     Selecting { id: selecting; view: grid; grid: true; pageStep: Math.max(1, Math.floor(grid.height / grid.cellHeight) - 1) * Math.max(1, grid.columns) }
     Keys.onPressed: (event) => selecting.handleKey(event)
+    // h j k l with vim keys on: the same as the arrow keys; gg and G go to
+    // the first and last tile, and Shift extends the selection.
+    function vimKey(key, shift) {
+        const modifiers = shift ? Qt.ShiftModifier : Qt.NoModifier
+        if (key === "g" || key === "G") {
+            selecting.handleKey({ key: key === "g" ? Qt.Key_Home : Qt.Key_End, modifiers: modifiers, accepted: false })
+            return true
+        }
+        const arrow = key === "h" ? Qt.Key_Left : key === "j" ? Qt.Key_Down
+                    : key === "k" ? Qt.Key_Up : key === "l" ? Qt.Key_Right : -1
+        if (arrow < 0)
+            return false
+        selecting.handleKey({ key: arrow, modifiers: modifiers, accepted: false })
+        return true
+    }
 
     Band {
         view: grid
