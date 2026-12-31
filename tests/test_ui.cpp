@@ -7022,6 +7022,107 @@ private slots:
         QTRY_COMPARE(pane->property("currentIndex").toInt(), 0);
     }
 
+    void folderPaneVimKeysMultiSelect_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("columns") << QStringLiteral("columns");
+        QTest::newRow("list") << QStringLiteral("list");
+        QTest::newRow("grid") << QStringLiteral("grid");
+    }
+
+    void folderPaneVimKeysMultiSelect()
+    {
+        QFETCH(QString, mode);
+        QTemporaryDir home, plugins;
+        QVERIFY(QDir(home.path()).mkpath("files"));
+        for (int i = 0; i < 6; ++i)
+            write(home.filePath(QString("files/file-%1.txt").arg(i, 2, 10, QLatin1Char('0'))), "x");
+
+        Backend backend(home.path());
+        Theme theme(home.filePath("theme"));
+        Places places(home.path());
+        FileOps fileOps;
+        Plugins bundled("en", {plugins.path()}, home.filePath("folio.conf"));
+        Translator translator(home.filePath("language"), home.path());
+        Thumbnails thumbnails(home.filePath("cache"), {home.filePath("none")});
+
+        QQmlEngine engine;
+        engine.addImageProvider("thumb", new ThumbnailProvider(&thumbnails));
+        engine.rootContext()->setContextProperty("backend", &backend);
+        engine.rootContext()->setContextProperty("chooser", static_cast<QObject *>(nullptr));
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.rootContext()->setContextProperty("fileOps", &fileOps);
+        engine.rootContext()->setContextProperty("plugins", &bundled);
+        engine.rootContext()->setContextProperty("translator", &translator);
+        engine.rootContext()->setContextProperty("places", &places);
+
+        QQmlComponent component(&engine);
+        component.setData(QString(R"(
+            import QtQuick
+            import QtQuick.Controls
+            ApplicationWindow {
+                width: 900; height: 620; visible: true
+                property string viewMode: "%1"
+                property real zoom: 1
+                property bool vimKeys: true
+                property bool split: false
+                property bool helpVisible: false
+                property var activePane: null
+                function raise() {}
+                function requestActivate() {}
+                FolderPane { id: pane; anchors.fill: parent; focus: true }
+                Component.onCompleted: activePane = pane
+                readonly property var paneItem: pane
+            }
+        )").arg(mode).toUtf8(), QUrl::fromLocalFile(sourceFolder() + "/PaneVimKeysMultiSelectTest.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto *pane = root->property("paneItem").value<QObject *>();
+        QVERIFY(pane);
+
+        backend.navigate(home.filePath("files"));
+        QTRY_COMPARE(backend.folder()->rowCount(), 6);
+        QVERIFY(QMetaObject::invokeMethod(pane, "focusView"));
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 0);
+
+        // Vim movement leaves the selection alone, then Ctrl+Space adds the
+        // cursor's item, and Ctrl+arrow moves the cursor without selecting.
+        QTest::keyClick(window, mode == QStringLiteral("grid") ? 'l' : 'j');
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 1);
+        QTRY_COMPARE(backend.folder()->selectedCount(), 1);
+        QTest::keyClick(window, mode == QStringLiteral("grid") ? Qt::Key_Right : Qt::Key_Down, Qt::ControlModifier);
+        QTRY_COMPARE(pane->property("currentIndex").toInt(), 2);
+        QCOMPARE(backend.folder()->selectedCount(), 1);
+        QTest::keyClick(window, Qt::Key_Space, Qt::ControlModifier);
+        QTRY_COMPARE(backend.folder()->selectedCount(), 2);
+
+        // Ctrl+click adds another item.
+        auto *paneItem = qobject_cast<QQuickItem *>(pane);
+        QVERIFY(paneItem);
+        QQuickItem *target = nullptr;
+        const QString wanted = home.filePath("files/file-04.txt");
+        QTRY_VERIFY(([&] {
+            target = nullptr;
+            QList<QQuickItem *> stack{paneItem};
+            while (!stack.isEmpty() && !target) {
+                QQuickItem *item = stack.takeLast();
+                if (item->isVisible() && item->property("path").toString() == wanted) {
+                    target = item;
+                    break;
+                }
+                stack.append(item->childItems());
+            }
+            return target != nullptr;
+        })());
+        const QPoint center = target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::ControlModifier, center);
+        QTRY_COMPARE(backend.folder()->selectedCount(), 3);
+    }
+
     void sidebarVimKeys()
     {
         QTemporaryDir home, plugins;
